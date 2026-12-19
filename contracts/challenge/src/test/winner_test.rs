@@ -1,0 +1,81 @@
+//! Winner selection tests (#727).
+
+extern crate std;
+
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger};
+use soroban_sdk::{token, Address, Env};
+
+use crate::{
+    ChallengeConfig, ChallengeContract, ChallengeContractClient, ChallengeKind, Error,
+};
+
+const DAY: u64 = 86_400;
+const START: u64 = 1_000_000;
+const STAKE: i128 = 1_000;
+
+fn setup<'a>() -> (Env, ChallengeContractClient<'a>, Address, Address, u64) {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = START);
+    let client = ChallengeContractClient::new(&env, &env.register(ChallengeContract, ()));
+    let token_addr = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let sac = token::StellarAssetClient::new(&env, &token_addr);
+    let creator = Address::generate(&env);
+    let alice = Address::generate(&env);
+    sac.mint(&alice, &10_000);
+
+    let config = ChallengeConfig {
+        token: token_addr,
+        kind: ChallengeKind::TotalSaved,
+        target: 5_000,
+        entry_fee: STAKE,
+        penalty_bps: 2_000,
+        deadline: START + 7 * DAY,
+        period: DAY,
+        min_participants: 1,
+        max_participants: 10,
+    };
+    let id = client.create_challenge(&creator, &config);
+    client.join(&id, &alice);
+    (env, client, creator, alice, id)
+}
+
+#[test]
+fn select_and_get_winner_succeeds() {
+    let (env, client, creator, alice, id) = setup();
+
+    let selected = client.select_winner(&creator, &id, &alice);
+    assert_eq!(selected, alice);
+    assert!(!env.events().all().is_empty());
+
+    let queried = client.get_winner(&id);
+    assert_eq!(queried, alice);
+}
+
+#[test]
+fn unauthorized_caller_rejected() {
+    let (env, client, _creator, alice, id) = setup();
+    let intruder = Address::generate(&env);
+
+    let res = client.try_select_winner(&intruder, &id, &alice);
+    assert_eq!(res, Err(Ok(Error::Unauthorized)));
+}
+
+#[test]
+fn non_participant_winner_rejected() {
+    let (env, client, creator, _alice, id) = setup();
+    let stranger = Address::generate(&env);
+
+    let res = client.try_select_winner(&creator, &id, &stranger);
+    assert_eq!(res, Err(Ok(Error::NotAParticipant)));
+}
+
+#[test]
+fn get_winner_before_selection_returns_not_found() {
+    let (_env, client, _creator, _alice, id) = setup();
+
+    let res = client.try_get_winner(&id);
+    assert_eq!(res, Err(Ok(Error::NotFound)));
+}

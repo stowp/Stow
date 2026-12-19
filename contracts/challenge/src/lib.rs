@@ -38,8 +38,12 @@
 //! pool to the recipients after the deadline. Both entrypoints emit their
 //! `SplitConfigured` and `RewardsDistributed` events.
 
+mod categories;
+mod difficulty;
+mod dropout;
 mod reward_split;
 mod types;
+mod winner;
 
 #[cfg(test)]
 #[path = "test/challenge_test.rs"]
@@ -49,8 +53,26 @@ mod challenge_test;
 #[path = "test/reward_split_test.rs"]
 mod reward_split_test;
 
-use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, Vec};
+#[cfg(test)]
+#[path = "test/categories_test.rs"]
+mod categories_test;
 
+#[cfg(test)]
+#[path = "test/winner_test.rs"]
+mod winner_test;
+
+#[cfg(test)]
+#[path = "test/dropout_test.rs"]
+mod dropout_test;
+
+#[cfg(test)]
+#[path = "test/difficulty_test.rs"]
+mod difficulty_test;
+
+use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, String, Vec};
+
+pub use crate::categories::{MAX_CATEGORIES, MAX_CATEGORY_LEN};
+pub use crate::difficulty::Difficulty;
 pub use crate::reward_split::{MAX_SPLIT_RECIPIENTS, TOTAL_SHARE_BPS};
 pub use crate::types::{
     Challenge, ChallengeConfig, ChallengeKind, ChallengeStatus, DataKey, Error, Participant,
@@ -423,6 +445,92 @@ impl ChallengeContract {
         let challenge = load_challenge(&env, challenge_id)?;
         let p = load_participant(&env, challenge_id, participant).ok_or(Error::NotAParticipant)?;
         is_successful(&challenge.config, &p)
+    }
+
+    // ── Category tags (#729) ───────────────────────────────────────────────
+
+    /// Add a category tag to a challenge.
+    pub fn add_category(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        tag: String,
+    ) -> Result<Vec<String>, Error> {
+        extend_instance_ttl(&env);
+        categories::add_category(&env, caller, challenge_id, tag)
+    }
+
+    /// Remove a category tag from a challenge.
+    pub fn remove_category(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        tag: String,
+    ) -> Result<Vec<String>, Error> {
+        extend_instance_ttl(&env);
+        categories::remove_category(&env, caller, challenge_id, tag)
+    }
+
+    // ── Winner selection (#727) ────────────────────────────────────────────
+
+    /// Select a winner for a challenge.
+    pub fn select_winner(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        winner: Address,
+    ) -> Result<Address, Error> {
+        extend_instance_ttl(&env);
+        winner::select_winner(&env, caller, challenge_id, winner)
+    }
+
+    /// Get the selected winner for a challenge.
+    pub fn get_winner(env: Env, challenge_id: u64) -> Result<Address, Error> {
+        extend_instance_ttl(&env);
+        winner::get_winner(&env, challenge_id)
+    }
+
+    // ── Dropout penalty (#721) ─────────────────────────────────────────────
+
+    /// Set the dropout penalty (in basis points) for a challenge.
+    pub fn set_dropout_penalty(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        penalty_bps: u32,
+    ) -> Result<u32, Error> {
+        extend_instance_ttl(&env);
+        dropout::set_dropout_penalty(&env, caller, challenge_id, penalty_bps)
+    }
+
+    /// Apply the configured dropout penalty to a participant's stake.
+    pub fn apply_dropout_penalty(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        participant: Address,
+    ) -> Result<i128, Error> {
+        extend_instance_ttl(&env);
+        dropout::apply_dropout_penalty(&env, caller, challenge_id, participant)
+    }
+
+    // ── Difficulty tiers (#715) ────────────────────────────────────────────
+
+    /// Set the difficulty tier for a challenge.
+    pub fn set_difficulty(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        difficulty: Difficulty,
+    ) -> Result<Difficulty, Error> {
+        extend_instance_ttl(&env);
+        difficulty::set_difficulty(&env, caller, challenge_id, difficulty)
+    }
+
+    /// Get the difficulty tier for a challenge.
+    pub fn get_difficulty(env: Env, challenge_id: u64) -> Result<Difficulty, Error> {
+        extend_instance_ttl(&env);
+        difficulty::get_difficulty(&env, challenge_id)
     }
 }
 

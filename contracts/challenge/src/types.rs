@@ -194,4 +194,12 @@ pub enum DataKey {
     Participant(u64, Address),
     /// [`RewardSplit`] by challenge id (persistent).
     RewardSplit(u64),
+    /// Category tags by challenge id (persistent).
+    Categories(u64),
+    /// Selected winner address by challenge id (persistent).
+    Winner(u64),
+    /// Dropout penalty in basis points by challenge id (persistent).
+    DropoutPenalty(u64),
+    /// Difficulty tier by challenge id (persistent).
+    Difficulty(u64),
 }
