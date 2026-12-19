@@ -194,4 +194,10 @@ pub enum DataKey {
     Participant(u64, Address),
     /// [`RewardSplit`] by challenge id (persistent).
     RewardSplit(u64),
+    /// Referral entry by challenge id and referee address (persistent).
+    Referral(u64, Address),
+    /// Recurring schedule by challenge id (persistent).
+    Recurrence(u64),
+    /// Dispute record by challenge id (persistent).
+    Dispute(u64),
 }

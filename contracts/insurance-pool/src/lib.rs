@@ -22,12 +22,18 @@
 //! below the admin-configured `min_coverage_ratio_bps`.
 
 mod claims;
+mod premium_schedule;
 
 #[cfg(test)]
 #[path = "test/insurance_test.rs"]
 mod insurance_test;
 
+#[cfg(test)]
+#[path = "test/premium_schedule_test.rs"]
+mod premium_schedule_test;
+
 pub use claims::{Claim, ClaimStatus, IncidentStatus};
+pub use premium_schedule::ScheduledPremium;
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, Symbol,
@@ -140,6 +146,8 @@ pub(crate) enum DataKey {
     Claim(u64),
     /// Id of the pending claim on a policy, if any.
     PendingClaim(u64),
+    /// Scheduled premium payment by policy id (persistent).
+    ScheduledPremium(u64),
 }
 
 // ── Storage helpers ────────────────────────────────────────────────────────
@@ -511,5 +519,28 @@ impl InsurancePool {
         let config = config(&env)?;
         let stats = stats(&env);
         meets_min_ratio(stats.balance, stats.active_coverage, config.min_coverage_ratio_bps)
+    }
+
+    // --- premium payment scheduling (#733) -----------------------------------
+
+    /// Schedule a future premium payment for a policy.
+    pub fn schedule_premium(
+        env: Env,
+        caller: Address,
+        policy_id: u64,
+        payer: Address,
+        amount: i128,
+        due_at: u64,
+    ) -> Result<ScheduledPremium, Error> {
+        premium_schedule::schedule_premium(&env, caller, policy_id, payer, amount, due_at)
+    }
+
+    /// Pay a scheduled premium for a policy.
+    pub fn pay_scheduled_premium(
+        env: Env,
+        caller: Address,
+        policy_id: u64,
+    ) -> Result<ScheduledPremium, Error> {
+        premium_schedule::pay_scheduled_premium(&env, caller, policy_id)
     }
 }

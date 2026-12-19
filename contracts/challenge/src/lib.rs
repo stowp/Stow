@@ -38,6 +38,9 @@
 //! pool to the recipients after the deadline. Both entrypoints emit their
 //! `SplitConfigured` and `RewardsDistributed` events.
 
+mod disputes;
+mod recurring;
+mod referral;
 mod reward_split;
 mod types;
 
@@ -49,8 +52,23 @@ mod challenge_test;
 #[path = "test/reward_split_test.rs"]
 mod reward_split_test;
 
-use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, Vec};
+#[cfg(test)]
+#[path = "test/referral_test.rs"]
+mod referral_test;
 
+#[cfg(test)]
+#[path = "test/recurring_test.rs"]
+mod recurring_test;
+
+#[cfg(test)]
+#[path = "test/disputes_test.rs"]
+mod disputes_test;
+
+use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, String, Vec};
+
+pub use crate::disputes::{Dispute, DisputeStatus};
+pub use crate::recurring::RecurrenceSchedule;
+pub use crate::referral::ReferralEntry;
 pub use crate::reward_split::{MAX_SPLIT_RECIPIENTS, TOTAL_SHARE_BPS};
 pub use crate::types::{
     Challenge, ChallengeConfig, ChallengeKind, ChallengeStatus, DataKey, Error, Participant,
@@ -423,6 +441,79 @@ impl ChallengeContract {
         let challenge = load_challenge(&env, challenge_id)?;
         let p = load_participant(&env, challenge_id, participant).ok_or(Error::NotAParticipant)?;
         is_successful(&challenge.config, &p)
+    }
+
+    // ── Referral entries (#732) ────────────────────────────────────────────
+
+    /// Register a referral entry for a challenge.
+    pub fn register_referral(
+        env: Env,
+        referrer: Address,
+        challenge_id: u64,
+        referee: Address,
+        bonus: i128,
+    ) -> Result<ReferralEntry, Error> {
+        extend_instance_ttl(&env);
+        referral::register_referral(&env, referrer, challenge_id, referee, bonus)
+    }
+
+    /// Credit a registered referral bonus.
+    pub fn credit_referral(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        referee: Address,
+    ) -> Result<ReferralEntry, Error> {
+        extend_instance_ttl(&env);
+        referral::credit_referral(&env, caller, challenge_id, referee)
+    }
+
+    // ── Recurring schedule (#730) ──────────────────────────────────────────
+
+    /// Configure a recurring schedule for a challenge.
+    pub fn set_recurrence(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        interval_seconds: u64,
+        max_rounds: u32,
+    ) -> Result<RecurrenceSchedule, Error> {
+        extend_instance_ttl(&env);
+        recurring::set_recurrence(&env, caller, challenge_id, interval_seconds, max_rounds)
+    }
+
+    /// Trigger the next round of a recurring challenge.
+    pub fn trigger_next_round(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+    ) -> Result<RecurrenceSchedule, Error> {
+        extend_instance_ttl(&env);
+        recurring::trigger_next_round(&env, caller, challenge_id)
+    }
+
+    // ── Dispute resolution (#728) ──────────────────────────────────────────
+
+    /// Raise a dispute for a challenge.
+    pub fn raise_dispute(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        reason: String,
+    ) -> Result<Dispute, Error> {
+        extend_instance_ttl(&env);
+        disputes::raise_dispute(&env, caller, challenge_id, reason)
+    }
+
+    /// Resolve an open dispute for a challenge.
+    pub fn resolve_dispute(
+        env: Env,
+        caller: Address,
+        challenge_id: u64,
+        upheld: bool,
+    ) -> Result<Dispute, Error> {
+        extend_instance_ttl(&env);
+        disputes::resolve_dispute(&env, caller, challenge_id, upheld)
     }
 }
 
