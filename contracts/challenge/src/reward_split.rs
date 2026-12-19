@@ -42,7 +42,8 @@ pub const MAX_SPLIT_RECIPIENTS: u32 = 20;
 /// # Errors
 /// - [`Error::NotFound`]                 if the challenge does not exist.
 /// - [`Error::Unauthorized`]              if `creator` did not create the challenge.
-/// - [`Error::ChallengeClosed`]           if the challenge is fully settled.
+/// - [`Error::ChallengeClosed`]           if the challenge is fully settled
+///                                        or cancelled.
 /// - [`Error::SplitAlreadyDistributed`]   if the pool was already paid out.
 /// - [`Error::InvalidSplit`]              if the share list is malformed.
 pub fn configure(
@@ -59,9 +60,12 @@ pub fn configure(
     if challenge.creator != creator {
         return Err(Error::Unauthorized);
     }
-    // A closed challenge has already refunded or paid out everything, so
-    // there is no pool left to split.
-    if challenge.status == ChallengeStatus::Closed {
+    // A closed challenge has already refunded or paid out everything, and
+    // a cancelled one belongs to the refund path; in both cases there is no
+    // pool left to split.
+    if challenge.status == ChallengeStatus::Closed
+        || challenge.status == ChallengeStatus::Cancelled
+    {
         return Err(Error::ChallengeClosed);
     }
     let key = DataKey::RewardSplit(challenge_id);
@@ -138,6 +142,7 @@ pub fn validate(recipients: &Vec<Address>, shares_bps: &Vec<u32>) -> Result<(), 
 /// # Errors
 /// - [`Error::NotFound`]                 if the challenge does not exist.
 /// - [`Error::ChallengeNotEnded`]        if the deadline has not passed.
+/// - [`Error::ChallengeClosed`]          if the challenge was cancelled.
 /// - [`Error::SplitNotConfigured`]       if no split was configured.
 /// - [`Error::SplitAlreadyDistributed`]  if the pool was already paid out.
 /// - [`Error::Overflow`]                 on arithmetic overflow.
@@ -146,6 +151,11 @@ pub fn distribute(env: &Env, caller: Address, challenge_id: u64) -> Result<i128,
     caller.require_auth();
 
     let mut challenge = load_challenge(env, challenge_id)?;
+    // A cancelled challenge holds only refund money: there is no pool to
+    // distribute on top of the stakes and savings owed to participants.
+    if challenge.status == ChallengeStatus::Cancelled {
+        return Err(Error::ChallengeClosed);
+    }
     if env.ledger().timestamp() < challenge.config.deadline {
         return Err(Error::ChallengeNotEnded);
     }
