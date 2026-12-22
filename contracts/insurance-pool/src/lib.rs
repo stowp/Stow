@@ -35,6 +35,7 @@ mod partial_payout;
 mod premium_schedule;
 mod solvency;
 mod transfer;
+mod withdrawal_lock;
 
 #[cfg(test)]
 #[path = "test/insurance_test.rs"]
@@ -66,6 +67,7 @@ pub use partial_payout::PartialPayout;
 pub use premium_schedule::ScheduledPremium;
 pub use solvency::SolvencySnapshot;
 pub use transfer::PolicyTransfer;
+pub use withdrawal_lock::{WithdrawalLock, WithdrawalLockStatus};
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, Symbol,
